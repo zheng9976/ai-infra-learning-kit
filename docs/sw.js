@@ -1,4 +1,4 @@
-const CACHE = 'ai-infra-kit-v2';
+const CACHE = 'ai-infra-kit-v3';
 
 const SHELL = [
   './',

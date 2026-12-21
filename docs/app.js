@@ -692,13 +692,14 @@ function renderSettings() {
       <label class="full">Fine-grained token
         <input id="setToken" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…（只选这个仓库，Contents: Read and write）" value="${esc(s.token)}">
       </label>
+      <p class="hint">Token 状态：${s.token ? '<strong class="token-ok">已配置</strong>（仅保存在这台设备）' : '<strong class="token-missing">未配置</strong> —— 进度只保存在本机，不会自动同步'}</p>
       <div class="btn-row">
         <button id="saveSettingsBtn" class="btn btn-primary">保存并同步</button>
         <button id="syncNowBtn" class="btn">立即同步</button>
         <button id="clearTokenBtn" class="btn btn-ghost">清除本机 Token</button>
       </div>
       <p class="hint">Token 只保存在这台设备的浏览器 localStorage 里，不会写进仓库。建议用 Fine-grained token：只选这个仓库 → Contents 设为 Read and write → 设置到期日。不要保存密码，也不要用带全仓库权限的经典 Token。</p>
-      <p class="hint">上次同步：${esc(last)}${s.token ? '' : ' · 未配置 Token 时只拉取、不回写'}</p>
+      <p class="hint">上次同步：${esc(last)}${s.token ? '' : ' · 未配置 Token 时不会自动同步'}</p>
       ${err}
     </div>
     <div class="panel">
@@ -734,8 +735,13 @@ function renderSettings() {
     }
     state.syncMessage = '';
     state.syncError = '';
-    toast('设置已保存');
-    await syncNow();
+    if (token) {
+      toast('设置已保存，正在同步…');
+      await syncNow();
+    } else {
+      updateSyncStatus();
+      toast('已保存；未配置 Token，进度只保存在本机', 3600);
+    }
     if (state.tab === 'settings') renderSettings();
   });
 
@@ -812,7 +818,11 @@ async function ghFail(response, prefix) {
   } catch { /* ignore */ }
   let hint = '';
   if (response.status === 401) hint = '（Token 无效或已过期）';
-  else if (response.status === 403) hint = '（没有权限，或触发了 API 频率限制）';
+  else if (response.status === 403 && detail.toLowerCase().includes('rate limit')) {
+    hint = state.settings.token
+      ? '（GitHub API 频率限制，稍后再试）'
+      : '（请求没有携带 Token，匿名 API 每小时 60 次已用尽；在设置里填写 Fine-grained token 后重试）';
+  } else if (response.status === 403) hint = '（Token 没有这个仓库的权限，或触发了 API 频率限制）';
   else if (response.status === 404) hint = '（仓库或分支不存在，或 Token 无权访问该仓库）';
   const error = new Error(`${prefix}：HTTP ${response.status}${detail ? ' ' + detail : ''}${hint}`);
   error.status = response.status;
@@ -897,7 +907,7 @@ function updateSyncStatus() {
   else if (state.syncMessage) text = state.syncMessage;
   else if (!repoReady()) text = '本机模式';
   else if (state.settings.token) text = state.lastSync ? `已同步 ${hhmm(state.lastSync)}` : '等待同步';
-  else text = '只读拉取 · 未配置 Token';
+  else text = '未配置 Token · 仅本机';
   el.textContent = text;
   el.title = text;
   el.classList.toggle('is-error', text.includes('失败'));
@@ -985,7 +995,7 @@ function bindStaticEvents() {
   }
   document.addEventListener('keydown', onKeydown);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && repoReady() && !state.session && Date.now() - state.lastSync > 60_000) {
+    if (!document.hidden && repoReady() && state.settings.token && !state.session && Date.now() - state.lastSync > 60_000) {
       syncNow({ silent: true });
     }
   });
@@ -999,7 +1009,7 @@ async function init() {
   await loadContent();
   switchTab('review');
   updateSyncStatus();
-  if (repoReady()) syncNow({ silent: true });
+  if (repoReady() && state.settings.token) syncNow({ silent: true });
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});

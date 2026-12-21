@@ -871,6 +871,14 @@ label.full {
   overflow-wrap: anywhere;
 }
 
+.token-ok {
+  color: var(--accent-strong);
+}
+
+.token-missing {
+  color: var(--warn);
+}
+
 /* ---------------------------------------------------------- md + toast */
 
 .md {
