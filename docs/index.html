@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="description" content="基于 GitHub 的多端学习工具：问题卡 + 费曼输出 + 间隔重复">
+  <title>AI Infra 学习</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="./icon.svg" alt="" width="30" height="30">
+      <div>
+        <div class="brand-title">AI Infra 学习</div>
+        <div class="brand-sub">问题卡 · 费曼 · 间隔重复</div>
+      </div>
+    </div>
+    <div class="syncbox"><span id="syncStatus" class="sync-status">本机模式</span></div>
+  </header>
+
+  <nav class="tabs" aria-label="主导航">
+    <button type="button" class="tab" data-tab="review">复习</button>
+    <button type="button" class="tab" data-tab="cards">卡片</button>
+    <button type="button" class="tab" data-tab="feynman">费曼</button>
+    <button type="button" class="tab" data-tab="settings">设置</button>
+  </nav>
+
+  <main id="main">
+    <section id="tab-review" class="tab-panel">
+      <div id="reviewHome">
+        <div class="panel"><p class="muted">正在加载问题卡…</p></div>
+      </div>
+      <div id="reviewSession" hidden></div>
+    </section>
+
+    <section id="tab-cards" class="tab-panel" hidden>
+      <div class="section-head">
+        <h2>问题卡</h2>
+        <a id="newCardLink" class="btn btn-ghost btn-sm" target="_blank" rel="noopener">＋ 新建卡片</a>
+      </div>
+      <input id="cardSearch" class="search" type="search" placeholder="搜索问题、答案、标签…" autocomplete="off">
+      <div id="cardFilterBar" class="filter-bar"></div>
+      <div id="cardList" class="card-list"></div>
+    </section>
+
+    <section id="tab-feynman" class="tab-panel" hidden>
+      <div class="section-head">
+        <h2>费曼式输出</h2>
+        <a id="newFeynmanLink" class="btn btn-primary btn-sm" target="_blank" rel="noopener">＋ 写一篇费曼笔记</a>
+      </div>
+      <div id="feynmanGuide"></div>
+      <div id="feynmanList" class="feynman-list"></div>
+    </section>
+
+    <section id="tab-settings" class="tab-panel" hidden>
+      <div id="settingsPanel"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <noscript>这个学习应用需要启用 JavaScript。</noscript>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

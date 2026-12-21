@@ -1,0 +1,12 @@
+{
+  "name": "ai-infra-learning-kit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "GitHub 多端学习系统：问题卡 + 费曼式输出 + 间隔重复",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/test-srs.mjs",
+    "export-anki": "node scripts/export-anki.mjs"
+  }
+}
