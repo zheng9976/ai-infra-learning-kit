@@ -1,12 +1,12 @@
 ---
 id: pd-07-architecture
 type: vllm
-question: "PD 请求里 Scheduler、Worker 和 Connector 如何分工？"
+question: "PD 03 · 一次 PD 请求中，控制信息和 KV 数据分别怎么走？"
 answer: |
-  Scheduler 管预算、分块和请求状态。Worker 执行前向与传输。Connector 的调度侧生成转移计划，执行侧消费元数据、提交任务并反馈完成结果。两端各有自己的调度循环。
-tags: [PD分离, 请求链路]
+  代理将输入送往 P，再将输入和源端元数据交给 D。调度器决定 token 预算、块分配与请求状态，Worker 执行计算和传输，Connector 负责把调度计划交给执行侧并反馈结果。
+
+  以 Pull 为例，D 根据源端点和块表发起 READ，数据从 P 的设备内存进入 D 的目标块。代理只需传递控制信息，无需转发整份 KV。
+tags: [PD分离]
 source: "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#architecture"
 created: 2026-12-22
 ---
-
-追问：谁决定一个已收到 KV 的请求能否进入下一轮？
