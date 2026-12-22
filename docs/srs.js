@@ -21,7 +21,7 @@ export function createState(now = Date.now()) {
   };
 }
 
-export function gradeCard(prev, grade, now = Date.now()) {
+export function gradeCard(prev, grade, now = Date.now(), id = crypto.randomUUID()) {
   if (![0, 1, 2, 3].includes(grade)) throw new Error('grade must be 0..3');
 
   const s = prev
@@ -57,20 +57,43 @@ export function gradeCard(prev, grade, now = Date.now()) {
   }
 
   s.lastReview = now;
-  s.history.push({ t: now, g: grade });
-  if (s.history.length > 100) s.history = s.history.slice(-100);
+  if (prev && !s.base && prev.history?.length) s.base = checkpoint(prev) || undefined;
+  s.history.push({ t: now, g: grade, id });
   return s;
 }
 
-// Merge two states of the same card: the more recently reviewed one wins.
+// Old clients truncated history at 100. Freeze that prefix as a checkpoint:
+// replaying the visible tail from zero would reset ease and repetitions.
+function checkpoint(s) {
+  if (s.base) return s.base;
+  if (!s.history?.length || s.history[0].t !== s.introducedAt) {
+    const { history, ...base } = s;
+    return base;
+  }
+  return null;
+}
+
 export function mergeStates(a, b) {
   if (!a && !b) return null;
-  if (!a) return { ...b, history: Array.isArray(b.history) ? [...b.history] : [] };
-  if (!b) return { ...a, history: Array.isArray(a.history) ? [...a.history] : [] };
-  const aw = Number(a.lastReview) || 0;
-  const bw = Number(b.lastReview) || 0;
-  const winner = aw >= bw ? a : b;
-  return { ...winner, history: Array.isArray(winner.history) ? [...winner.history] : [] };
+  const states = [a, b].filter(Boolean);
+  const base = states.map(checkpoint).filter(Boolean)
+    .sort((x, y) => y.lastReview - x.lastReview || JSON.stringify(x).localeCompare(JSON.stringify(y)))[0];
+  const events = new Map();
+  for (const state of states) {
+    for (const { t, g, id } of state.history || []) {
+      const key = id || 'legacy-' + t + '-' + g;
+      events.set(key, { t, g, id: key });
+    }
+  }
+  const history = [...events.values()].sort((x, y) => x.t - y.t || (x.id < y.id ? -1 : 1));
+  let result = base ? { ...base, base } : null;
+  for (const event of history) {
+    if (base && event.t <= base.lastReview) continue;
+    // Avoid copying the accumulated history at every replay step.
+    result = gradeCard(result, event.g, event.t, event.id);
+    result.history = [];
+  }
+  return { ...result, history };
 }
 
 // Local calendar date, e.g. 2026-12-21.
