@@ -46,7 +46,7 @@ const before = JSON.stringify(easy);
 gradeCard(easy, 0, t0 + 1000);
 assert.equal(JSON.stringify(easy), before);
 
-// 合并：lastReview 更新的一方获胜
+// 合并：共同历史不重复计分
 const older = gradeCard(undefined, 2, t0);
 const newer = gradeCard(older, 3, t0 + DAY_MS);
 assert.equal(mergeStates(older, newer).due, newer.due);
@@ -55,5 +55,18 @@ assert.equal(mergeStates(null, null), null);
 assert.equal(mergeStates(newer, null).reps, newer.reps);
 
 assert.match(dayKey(Date.now()), /^\d{4}-\d{2}-\d{2}$/);
+
+
+const left = gradeCard(s, 1, t0 + 10 * DAY_MS);
+const right = gradeCard(s, 2, t0 + 10 * DAY_MS);
+const merged = mergeStates(left, right);
+assert.deepEqual(merged, mergeStates(right, left));
+assert.deepEqual(merged, mergeStates(merged, right));
+assert.equal(merged.history.length, s.history.length + 2);
+
+const legacy = { ...s, history: s.history.slice(1).map(({ t, g }) => ({ t, g })) };
+const upgraded = mergeStates(legacy, gradeCard(legacy, 2, t0 + 12 * DAY_MS));
+assert.equal(upgraded.reps, legacy.reps + 1);
+assert.deepEqual(mergeStates(legacy, upgraded), upgraded);
 
 console.log('✔ srs tests passed');

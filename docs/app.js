@@ -23,6 +23,9 @@ const state = {
 };
 
 let syncTimer = 0;
+let pending = false;
+let remoteCards = null;
+const requestOptions = () => ({ signal: AbortSignal.timeout(30000) });
 
 // ---------------------------------------------------------------- helpers
 
@@ -267,11 +270,10 @@ function formatDue(ts) {
 
 async function loadContent() {
   try {
-    const bust = '?v=' + Date.now();
     const [cardsRes, feynRes, tmplRes] = await Promise.all([
-      fetch('./data/cards.json' + bust, { cache: 'no-store' }),
-      fetch('./data/feynman.json' + bust, { cache: 'no-store' }),
-      fetch('./data/templates.json' + bust, { cache: 'no-store' }),
+      fetch('./data/cards.json', { cache: 'no-store' }),
+      fetch('./data/feynman.json', { cache: 'no-store' }),
+      fetch('./data/templates.json', { cache: 'no-store' }),
     ]);
     if (!cardsRes.ok) throw new Error(`cards.json 加载失败（HTTP ${cardsRes.status}），请检查 Actions 构建`);
     const cardsJson = await cardsRes.json();
@@ -704,7 +706,7 @@ function renderSettings() {
     </div>
     <div class="panel">
       <h2>进度备份</h2>
-      <p class="hint">没有 Token、换浏览器或担心丢数据时，可以手动导出 / 导入进度（JSON）。导入会与本机进度按每张卡的最近复习时间合并，不会清空已有记录。</p>
+      <p class="hint">没有 Token、换浏览器或担心丢数据时，可以手动导出 / 导入进度（JSON）。导入会与本机进度按复习记录去重合并，不会清空已有记录。</p>
       <div class="btn-row">
         <button id="exportBtn" class="btn">导出进度 JSON</button>
         <label class="btn file-btn">导入并合并<input id="importFile" type="file" accept="application/json,.json" hidden></label>
@@ -718,6 +720,7 @@ function renderSettings() {
     </div>`;
 
   $('#saveSettingsBtn').addEventListener('click', async () => {
+    if (state.syncing) return toast('请等待同步完成后修改设置');
     const owner = $('#setOwner').value.trim();
     const repo = $('#setRepo').value.trim();
     const branch = $('#setBranch').value.trim() || 'main';
@@ -751,6 +754,7 @@ function renderSettings() {
   });
 
   $('#clearTokenBtn').addEventListener('click', () => {
+    if (state.syncing) return toast('请等待同步完成后修改设置');
     state.settings = { ...state.settings, token: '' };
     state.syncMessage = '';
     state.syncError = '';
@@ -770,6 +774,7 @@ function renderSettings() {
       if (!obj || typeof obj !== 'object' || !obj.cards || typeof obj.cards !== 'object' || Array.isArray(obj.cards)) {
         throw new Error('不是有效的进度文件');
       }
+      validateProgress(obj);
       state.progress = mergeProgress(state.progress, obj);
       saveProgress();
       toast('已导入并合并进度');
@@ -846,8 +851,23 @@ function b64decode(text) {
   return new TextDecoder().decode(bytes);
 }
 
+function validateProgress(data) {
+  if (!data || data.version !== 1 || data.app !== 'ai-infra-learning-kit' ||
+      !data.cards || typeof data.cards !== 'object' || Array.isArray(data.cards)) {
+    throw new Error('进度文件格式异常，已停止同步');
+  }
+  for (const card of Object.values(data.cards)) {
+    if (!Number.isFinite(card?.lastReview) || !Array.isArray(card.history) ||
+        card.history.some(e => !Number.isFinite(e?.t) || ![0,1,2,3].includes(e.g))) {
+      throw new Error('复习记录异常，已停止同步');
+    }
+  }
+}
+
 async function pullRemote() {
+  remoteCards = null;
   const response = await fetch(`${ghContentsUrl('progress/state.json', true)}&_=${Date.now()}`, {
+    ...requestOptions(),
     headers: ghHeaders(),
     cache: 'no-store',
   });
@@ -859,13 +879,17 @@ async function pullRemote() {
   const data = await response.json();
   if (Array.isArray(data) || !data || typeof data !== 'object') throw new Error('远端的 progress/state.json 不是一个文件');
   state.remoteSha = data.sha || null;
-  if (!data.content) return;
+  if (!state.remoteSha || !data.content || data.encoding === 'none') {
+    throw new Error('远端内容不完整或超过 1 MB，已停止回写，请导出备份');
+  }
   let remote;
   try {
     remote = JSON.parse(b64decode(data.content));
   } catch {
     throw new Error('远端 progress/state.json 不是有效的 JSON');
   }
+  validateProgress(remote);
+  remoteCards = JSON.stringify(remote.cards);
   state.progress = mergeProgress(state.progress, remote);
   saveProgress();
 }
@@ -873,13 +897,19 @@ async function pullRemote() {
 async function pushRemote() {
   if (!state.settings.token) return;
   for (let attempt = 0; attempt < 2; attempt++) {
+    if (remoteCards === JSON.stringify(state.progress.cards)) return;
+    const json = JSON.stringify(state.progress);
+    if (new TextEncoder().encode(json).length > 1000000) {
+      throw new Error('进度超过 1 MB，请导出备份并拆分存储');
+    }
     const payload = {
       message: `progress: sync from ${location.host || 'local'} at ${new Date().toISOString()}`,
-      content: b64encode(JSON.stringify(state.progress)),
+      content: b64encode(json),
       branch: state.settings.branch,
     };
     if (state.remoteSha) payload.sha = state.remoteSha;
     const response = await fetch(ghContentsUrl('progress/state.json'), {
+      ...requestOptions(),
       method: 'PUT',
       headers: ghHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
@@ -905,6 +935,7 @@ function updateSyncStatus() {
   let text;
   if (state.syncing) text = '同步中…';
   else if (state.syncMessage) text = state.syncMessage;
+  else if (pending && state.settings.token) text = '待同步';
   else if (!repoReady()) text = '本机模式';
   else if (state.settings.token) text = state.lastSync ? `已同步 ${hhmm(state.lastSync)}` : '等待同步';
   else text = '未配置 Token · 仅本机';
@@ -915,6 +946,9 @@ function updateSyncStatus() {
 
 function syncSoon() {
   if (!repoReady() || !state.settings.token) return;
+  pending = true;
+  state.syncMessage = '';
+  updateSyncStatus();
   clearTimeout(syncTimer);
   syncTimer = setTimeout(() => { syncNow({ silent: true }); }, 2500);
 }
@@ -932,7 +966,7 @@ function refreshAfterSync() {
 }
 
 async function syncNow({ silent = false } = {}) {
-  if (state.syncing) return;
+  if (state.syncing) { pending = true; return; }
   if (!repoReady()) {
     if (!silent) toast('请先在设置里填写 GitHub 仓库');
     updateSyncStatus();
@@ -942,12 +976,18 @@ async function syncNow({ silent = false } = {}) {
   state.syncError = '';
   updateSyncStatus();
   try {
-    await pullRemote();
-    if (state.settings.token) await pushRemote();
+    clearTimeout(syncTimer);
+    do {
+      pending = false;
+      await pullRemote();
+      if (state.settings.token) await pushRemote();
+    } while (pending && state.settings.token);
+    clearTimeout(syncTimer);
     state.lastSync = Date.now();
     state.syncMessage = '';
     if (!silent) toast(state.settings.token ? '已与 GitHub 同步' : '已拉取远端进度（未配置 Token，不回写）');
   } catch (error) {
+    if (pending && state.settings.token) syncSoon();
     state.syncError = error.message;
     state.syncMessage = '同步失败：' + error.message;
     if (!silent) toast('同步失败：' + error.message, 5000);
@@ -994,6 +1034,9 @@ function bindStaticEvents() {
     });
   }
   document.addEventListener('keydown', onKeydown);
+  window.addEventListener('online', () => {
+    if (repoReady() && state.settings.token) syncNow({ silent: true });
+  });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && repoReady() && state.settings.token && !state.session && Date.now() - state.lastSync > 60_000) {
       syncNow({ silent: true });

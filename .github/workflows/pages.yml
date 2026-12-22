@@ -32,8 +32,8 @@ jobs:
           node-version: 22
       - name: Validate cards and build data
         run: node scripts/build.mjs
-      - name: Run scheduler tests
-        run: node scripts/test-srs.mjs
+      - name: Run scheduler and sync tests
+        run: npm test
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
