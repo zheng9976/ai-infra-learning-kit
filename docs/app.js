@@ -1,4 +1,4 @@
-import { GRADES, gradeCard, mergeStates, dayKey } from './srs.js';
+import { GRADES, capState, gradeCard, mergeStates, dayKey } from './srs.js';
 
 const LS_PROGRESS = 'aiinfra.progress.v1';
 const LS_SETTINGS = 'aiinfra.settings.v1';
@@ -161,6 +161,8 @@ function saveProgress() {
   }
 }
 
+const cardTypes = new Map();
+
 function mergeProgress(local, remote) {
   const out = { ...emptyProgress(), ...local, cards: { ...(local.cards || {}) } };
   const remoteCards = remote && typeof remote === 'object' && remote.cards && typeof remote.cards === 'object'
@@ -168,7 +170,7 @@ function mergeProgress(local, remote) {
     : {};
   for (const [id, remoteState] of Object.entries(remoteCards)) {
     if (!remoteState || typeof remoteState !== 'object' || Array.isArray(remoteState)) continue;
-    out.cards[id] = mergeStates(out.cards[id], remoteState);
+    out.cards[id] = mergeStates(out.cards[id], remoteState, cardTypes.get(id));
   }
   out.updatedAt = Math.max(Number(local.updatedAt) || 0, Number(remote && remote.updatedAt) || 0);
   return out;
@@ -278,6 +280,11 @@ async function loadContent() {
     if (!cardsRes.ok) throw new Error(`cards.json 加载失败（HTTP ${cardsRes.status}），请检查 Actions 构建`);
     const cardsJson = await cardsRes.json();
     state.cards = Array.isArray(cardsJson.cards) ? cardsJson.cards : [];
+    for (const card of state.cards) {
+      cardTypes.set(card.id, card.type);
+      const saved = state.progress.cards[card.id];
+      if (saved) state.progress.cards[card.id] = capState(saved, card.type);
+    }
     if (feynRes.ok) {
       const feynJson = await feynRes.json();
       state.feynman = Array.isArray(feynJson.notes) ? feynJson.notes : [];
@@ -361,7 +368,7 @@ function renderReview() {
       <h3>怎么用效果最好</h3>
       <ol>
         <li><strong>先自己回答，再翻答案。</strong>想不起来就写“想不起来”，不要直接看。</li>
-        <li><strong>按真实感受打分。</strong>“忘记”会在 10 分钟后再次出现；诚实打分比刷次数重要。</li>
+        <li><strong>按真实感受打分。</strong>新卡首次评分或选择“忘记”后，10 分钟后再复习；诚实打分比刷次数重要。</li>
         <li><strong>卡壳点 → 费曼笔记 → 新问题卡。</strong>讲不清的地方，才是真正要补的地方。</li>
       </ol>
       <p class="hint">进度每完成一张就自动保存在本机；在「设置」里配置 GitHub Token 后会自动同步到仓库的 <code>progress/state.json</code>。</p>
@@ -399,7 +406,7 @@ function gradeCurrent(grade) {
   const item = s.queue[s.index];
   if (!item) return;
   const now = Date.now();
-  state.progress.cards[item.id] = gradeCard(state.progress.cards[item.id], grade, now);
+  state.progress.cards[item.id] = gradeCard(state.progress.cards[item.id], grade, now, { type: cardTypes.get(item.id) });
   saveProgress();
   s.counts[grade] += 1;
   s.index += 1;
@@ -429,7 +436,7 @@ function renderSession() {
           <span class="chip chip-easy">简单 ${easy}</span>
           ${again ? `<span class="chip chip-again">忘记 ${again}</span>` : ''}
         </div>
-        ${again ? `<p class="hint">${again} 张“忘记”的卡片会在约 10 分钟后再次到期。</p>` : ''}
+        <p class="hint">新卡首次评分或选择“忘记”后，约 10 分钟后返回首页开始下一轮复习。</p>
         <button id="backHomeBtn" class="btn btn-primary">返回今日复习</button>
       </div>`;
     $('#backHomeBtn').addEventListener('click', () => {
@@ -450,7 +457,7 @@ function renderSession() {
 
   const prev = state.progress.cards[item.id];
   const now = Date.now();
-  const hints = [0, 1, 2, 3].map((g) => formatInterval(gradeCard(prev, g, now).interval));
+  const hints = [0, 1, 2, 3].map((g) => formatInterval(gradeCard(prev, g, now, { type: card.type }).interval));
   const percent = Math.round((s.index / s.total) * 100);
   const gradeButtons = [
     ['again', '忘记', hints[0]],

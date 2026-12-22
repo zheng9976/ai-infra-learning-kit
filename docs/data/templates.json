@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-21T16:30:33.479Z",
+  "generatedAt": "2026-12-22T02:05:37.176Z",
   "templates": {
-    "card": "---\nid: replace-with-unique-id\nquestion: \"在这里写一个问题：一句话能回答，但值得反复想。\"\nanswer: |\n  在这里写参考答案。多行内容继续缩进。\n\n  - 可以写要点\n  - 可以写公式或 `行内代码`\ntags: [inference]\nsource: \"\"\ncreated: {{date}}\n---\n\n可选的补充：推导、边界条件、反例、面试追问。\n",
+    "card": "---\nid: replace-with-unique-id\nquestion: \"在这里写一个问题：一句话能回答，但值得反复想。\"\nanswer: |\n  在这里写参考答案。多行内容继续缩进。\n\n  - 可以写要点\n  - 可以写公式或 `行内代码`\ntype: inference\ntags: [inference]\nsource: \"\"\ncreated: {{date}}\n---\n\n可选的补充：推导、边界条件、反例、面试追问。\n",
     "feynman": "---\ntitle: \"在这里写主题\"\ndate: {{date}}\ntags: [inference]\n---\n\n# 在这里写主题\n\n## 1. 它解决什么问题\n\n（用一句话写清：没有它时，会发生什么？）\n\n## 2. 合上资料，用自己的话讲一遍\n\n（不许抄定义。能讲给没学过的人听最好。）\n\n## 3. 打个比方\n\n（一个类比，并写出它哪里不准确。）\n\n## 4. 卡壳点（讲不下去的地方）\n\n- 我讲不清的是：\n- 我发现自己混淆了：\n\n## 5. 边界与追问\n\n- 什么时候不适用？\n- 面试官可能怎么追问？\n\n## 6. 卡壳点 → 新问题卡\n\n- [ ] 把上面的卡壳点改写成一张问题卡，放进 cards/\n"
   }
 }

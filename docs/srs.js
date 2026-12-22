@@ -1,12 +1,26 @@
-// SM-2 style scheduler with four grades, shared by the browser app and Node tests.
-//
-// grade: 0 = 忘记, 1 = 困难, 2 = 记得, 3 = 简单
-// 忘记 → 10 分钟后再来；其他三档沿用 SM-2 的 ease 与间隔规则。
-
+// Staged reinforcement with legacy SM-2 replay for existing reviews.
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const AGAIN_MS = 10 * 60 * 1000;
 export const GRADES = { AGAIN: 0, HARD: 1, GOOD: 2, EASY: 3 };
 export const GRADE_LABELS = ['忘记', '困难', '记得', '简单'];
+
+export const LIMITS = Object.freeze({
+  fundamentals: 365, transformer: 180, inference: 180, distributed: 180,
+  vllm: 90, ascend: 90, troubleshooting: 60,
+});
+
+// Gaps between target days 1, 3, 7, 14, 30, 60, 90, then long-term maintenance.
+const GAPS = [1, 2, 4, 7, 16, 30, 30, 180];
+
+function maxDays(type) {
+  return Object.hasOwn(LIMITS, type) ? LIMITS[type] : LIMITS.inference;
+}
+
+export function capState(s, type) {
+  const limit = maxDays(type);
+  if (!s || s.interval <= limit) return s;
+  return { ...s, interval: limit, due: s.lastReview + limit * DAY_MS };
+}
 
 export function createState(now = Date.now()) {
   return {
@@ -21,7 +35,7 @@ export function createState(now = Date.now()) {
   };
 }
 
-export function gradeCard(prev, grade, now = Date.now(), id = crypto.randomUUID()) {
+export function gradeCard(prev, grade, now = Date.now(), { id = crypto.randomUUID(), type, staged = true } = {}) {
   if (![0, 1, 2, 3].includes(grade)) throw new Error('grade must be 0..3');
 
   const s = prev
@@ -37,11 +51,22 @@ export function gradeCard(prev, grade, now = Date.now(), id = crypto.randomUUID(
   if (grade === GRADES.AGAIN) {
     s.lapses += 1;
     s.reps = 0;
+    if (staged) s.step = 0;
     s.ease = Math.max(1.3, Math.round((s.ease - 0.2) * 100) / 100);
     s.interval = 0;
     s.due = now + AGAIN_MS;
   } else {
-    if (s.reps === 0) {
+    if (staged) {
+      if (!prev || (!s.reps && !s.lapses)) {
+        s.step = 0;
+        s.interval = 0;
+      } else {
+        const index = Math.min(s.step ?? Math.max(0, s.reps - 1), GAPS.length - 1);
+        const factor = grade === GRADES.HARD ? 0.5 : grade === GRADES.EASY ? 1.5 : 1;
+        s.interval = Math.max(1, Math.round(Math.min(GAPS[index], maxDays(type)) * factor));
+        s.step = Math.min(index + 1, GAPS.length - 1);
+      }
+    } else if (s.reps === 0) {
       s.interval = grade === GRADES.EASY ? 2 : 1;
     } else if (s.reps === 1) {
       s.interval = grade === GRADES.HARD ? 3 : grade === GRADES.EASY ? 8 : 6;
@@ -53,13 +78,15 @@ export function gradeCard(prev, grade, now = Date.now(), id = crypto.randomUUID(
     s.ease = s.ease + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02));
     s.ease = Math.max(1.3, Math.round(s.ease * 100) / 100);
     s.reps += 1;
-    s.due = now + s.interval * DAY_MS;
+    s.due = now + (s.interval ? s.interval * DAY_MS : AGAIN_MS);
   }
 
   s.lastReview = now;
   if (prev && !s.base && prev.history?.length) s.base = checkpoint(prev) || undefined;
-  s.history.push({ t: now, g: grade, id });
-  return s;
+  const event = { t: now, g: grade, id };
+  if (staged) event.v = 2;
+  s.history.push(event);
+  return staged ? capState(s, type) : s;
 }
 
 // Old clients truncated history at 100. Freeze that prefix as a checkpoint:
@@ -73,16 +100,16 @@ function checkpoint(s) {
   return null;
 }
 
-export function mergeStates(a, b) {
+export function mergeStates(a, b, type) {
   if (!a && !b) return null;
   const states = [a, b].filter(Boolean);
   const base = states.map(checkpoint).filter(Boolean)
     .sort((x, y) => y.lastReview - x.lastReview || JSON.stringify(x).localeCompare(JSON.stringify(y)))[0];
   const events = new Map();
   for (const state of states) {
-    for (const { t, g, id } of state.history || []) {
+    for (const { t, g, id, v } of state.history || []) {
       const key = id || 'legacy-' + t + '-' + g;
-      events.set(key, { t, g, id: key });
+      if (!events.has(key) || v === 2) events.set(key, { t, g, id: key, ...(v === 2 ? { v } : {}) });
     }
   }
   const history = [...events.values()].sort((x, y) => x.t - y.t || (x.id < y.id ? -1 : 1));
@@ -90,10 +117,10 @@ export function mergeStates(a, b) {
   for (const event of history) {
     if (base && event.t <= base.lastReview) continue;
     // Avoid copying the accumulated history at every replay step.
-    result = gradeCard(result, event.g, event.t, event.id);
+    result = gradeCard(result, event.g, event.t, { id: event.id, type, staged: event.v === 2 });
     result.history = [];
   }
-  return { ...result, history };
+  return capState({ ...result, history }, type);
 }
 
 // Local calendar date, e.g. 2026-12-21.
