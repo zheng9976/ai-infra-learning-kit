@@ -270,6 +270,9 @@ function formatDue(ts) {
 
 // ---------------------------------------------------------------- data loading
 
+let deletionPending = false;
+let deletionKey = '';
+
 async function loadContent() {
   try {
     const [cardsRes, feynRes, tmplRes] = await Promise.all([
@@ -280,6 +283,11 @@ async function loadContent() {
     if (!cardsRes.ok) throw new Error(`cards.json 加载失败（HTTP ${cardsRes.status}），请检查 Actions 构建`);
     const cardsJson = await cardsRes.json();
     state.cards = Array.isArray(cardsJson.cards) ? cardsJson.cards : [];
+    // Suppress stale cached copies only until the next Pages build.
+    deletionKey = LS_PROGRESS + '.deleted.' + location.pathname + '.' + cardsJson.generatedAt;
+    try {
+      state.cards = state.cards.filter(card => !localStorage.getItem(deletionKey + '.' + card.id));
+    } catch { /* storage unavailable */ }
     for (const card of state.cards) {
       cardTypes.set(card.id, card.type);
       const saved = state.progress.cards[card.id];
@@ -379,6 +387,7 @@ function renderReview() {
 }
 
 function startSession() {
+  if (deletionPending) return toast('正在删除卡片，请稍候');
   const now = Date.now();
   const c = counts(now);
   const dueSorted = [...c.due].sort((a, b) => (Number(state.progress.cards[a.id].due) || 0) - (Number(state.progress.cards[b.id].due) || 0));
@@ -589,6 +598,45 @@ function renderTagFilter() {
   }
 }
 
+async function deleteCard(card, button) {
+  if (!card || deletionPending) return;
+  const { owner, repo, branch, token } = state.settings;
+  if (!repoReady() || !token) return toast('请先在设置中配置仓库和有写入权限的 Token');
+  if (!navigator.onLine) return toast('离线时无法删除，请联网后重试');
+  if (state.session && !state.session.finished) return toast('请先结束当前复习，再删除卡片');
+  const path = card.file || '';
+  if (!/^cards\/(?:[^/\\]+\/)*[^/\\]+\.md$/i.test(path) ||
+      path.split('/').some(part => ['.', '..'].includes(part)) ||
+      path.split('/').pop() !== card.id + '.md' || !/^[a-f0-9]{40}$/.test(card.sha)) {
+    return toast('卡片路径或版本无效，请刷新后重试');
+  }
+  if (!confirm(`删除「${card.question}」？\n\n将从 ${owner}/${repo}（${branch}）删除 ${path}。\n所有设备更新后生效，保留复习历史。`)) return;
+  deletionPending = true;
+  button.disabled = true;
+  try {
+    const response = await fetch(ghContentsUrl(path), {
+      ...requestOptions(),
+      method: 'DELETE',
+      headers: ghHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ branch, sha: card.sha, message: 'cards: delete ' + card.id }),
+    });
+    if ([404, 409, 422].includes(response.status)) {
+      throw new Error('文件已变化或不可访问，请检查仓库和分支并刷新页面');
+    }
+    if (!response.ok) await ghFail(response, '删除失败');
+    state.cards = state.cards.filter(item => item.id !== card.id);
+    try { localStorage.setItem(deletionKey + '.' + card.id, '1'); } catch { /* cache only */ }
+    if (state.tab === 'cards') renderCards();
+    if (state.tab === 'review') renderReview();
+    toast('已删除，其他设备请在 Pages 部署完成后刷新', 5000);
+  } catch (error) {
+    toast(error.message, 6000);
+  } finally {
+    deletionPending = false;
+    button.disabled = false;
+  }
+}
+
 function renderCardList() {
   const list = $('#cardList');
   if (!state.cards.length) {
@@ -631,10 +679,14 @@ function renderCardList() {
           <div class="md">${renderMD(card.answer)}</div>
           ${card.extra ? `<details class="extra"><summary>补充 / 追问</summary><div class="md">${renderMD(card.extra)}</div></details>` : ''}
           <div class="tag-row">${(card.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>
+          <button type="button" class="btn btn-ghost btn-sm delete-card" data-delete="${esc(card.id)}">删除卡片</button>
           <p class="hint">${card.source ? '来源：' + esc(card.source) + ' · ' : ''}${esc(card.id)}${card.created ? ' · 创建于 ' + esc(card.created) : ''}</p>
         </div>
       </details>`;
   }).join('');
+  for (const button of $$('[data-delete]', list)) {
+    button.addEventListener('click', () => deleteCard(state.cards.find(c => c.id === button.dataset.delete), button));
+  }
 }
 
 // ---------------------------------------------------------------- feynman view
@@ -727,7 +779,7 @@ function renderSettings() {
     </div>`;
 
   $('#saveSettingsBtn').addEventListener('click', async () => {
-    if (state.syncing) return toast('请等待同步完成后修改设置');
+    if (state.syncing || deletionPending) return toast('请等待操作完成后修改设置');
     const owner = $('#setOwner').value.trim();
     const repo = $('#setRepo').value.trim();
     const branch = $('#setBranch').value.trim() || 'main';
@@ -761,7 +813,7 @@ function renderSettings() {
   });
 
   $('#clearTokenBtn').addEventListener('click', () => {
-    if (state.syncing) return toast('请等待同步完成后修改设置');
+    if (state.syncing || deletionPending) return toast('请等待操作完成后修改设置');
     state.settings = { ...state.settings, token: '' };
     state.syncMessage = '';
     state.syncError = '';
