@@ -1,5 +1,5 @@
 const PREFIX = 'ai-infra-kit:' + self.registration.scope + ':';
-const CACHE = PREFIX + 'v5';
+const CACHE = PREFIX + 'v6';
 
 const SHELL = [
   './',

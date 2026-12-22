@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { LIMITS } from '../../docs/srs.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -56,7 +57,11 @@ export function loadCards(root) {
 
     const type = d.type ?? 'inference';
     if (typeof type !== 'string' || !Object.hasOwn(LIMITS, type)) throw new Error(`${rel}: 未知知识类型 ${type}`);
+    // Bind deletion to the exact Markdown revision displayed by Pages.
+    const bytes = Buffer.from(raw.replaceAll('\r\n', '\n'));
+    const sha = createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex');
     cards.push({
+      sha,
       type,
       id,
       question,

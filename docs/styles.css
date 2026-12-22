@@ -1009,3 +1009,5 @@ label.full {
     scroll-behavior: auto !important;
   }
 }
+
+.btn.delete-card { color: var(--danger); margin-top: 12px; }

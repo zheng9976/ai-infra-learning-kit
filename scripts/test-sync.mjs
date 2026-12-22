@@ -82,3 +82,29 @@ await a.sync();
 assert.match(a.state.syncError, /格式异常/);
 assert.equal(writes, before);
 console.log('sync tests passed');
+
+const card = { id: 'x', file: 'cards/x.md', sha: 'a'.repeat(40), question: 'test' };
+let deletes = 0;
+const env = {
+  ...srs, navigator: { onLine: true }, confirm: () => true, AbortSignal,
+  localStorage: { setItem() {} },
+  fetch: async (url, options) => {
+    assert.equal(url, 'https://api.github.com/repos/test/test/contents/cards/x.md');
+    assert.equal(options.method, 'DELETE');
+    assert.equal(JSON.parse(options.body).sha, card.sha);
+    return new Response(null, { status: ++deletes === 1 ? 409 : 200 });
+  },
+};
+vm.runInNewContext(source + '\ntoast = () => {};', env);
+Object.assign(env.state.settings, { owner: 'test', repo: 'test', token: 'mock' });
+env.state.tab = 'settings';
+env.state.cards = [card];
+env.state.progress.cards.x = srs.gradeCard(undefined, 2);
+await env.deleteCard({ ...card, file: 'cards/../x.md' }, {});
+assert.equal(deletes, 0);
+await env.deleteCard(card, {});
+assert.equal(env.state.cards.length, 1);
+await env.deleteCard(card, {});
+assert.equal(env.state.cards.length, 0);
+assert.equal(env.state.progress.cards.x.reps, 1);
+console.log('delete tests passed');
