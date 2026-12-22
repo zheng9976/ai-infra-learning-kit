@@ -134,6 +134,22 @@ GitHub Pages 上的站点通常会自动识别 Owner 和仓库名，只需要填
 | 第 2–4 周 | 每个工作日学一个新主题 → 3–5 张新卡；周末费曼 | 15–20 min 复习，新卡每日上限 10–20 |
 | 第 5–8 周 | 加模拟面试：对着问题卡限时讲，卡壳就记下来；投递简历 | 复习 + 每周 1 次模拟面 + 1 篇费曼 |
 
+## PD 分离专题
+
+在「卡片」页选择 **PD分离** 标签，按编号浏览 [59 张问题卡](cards/pd/)。可搜索 DCP、HIXL 等关键词。标签只筛选卡片列表，今日复习仍按全库排期。展开答案后可点击来源回看原章节。
+
+| 编号 | 练习目标 |
+|---|---|
+| 01–06 | 判断何时值得拆分 Prefill 与 Decode |
+| 07–17 | 跟踪一次 Pull 请求，标记两端的等待、恢复与释放 |
+| 18–29 | 从混合缓存组、内存注册推导具体的传输地址 |
+| 30–41 | 手算不等 TP、DCP 和前缀命中时的映射 |
+| 42–43 | 画出 Layerwise Push 的计算与传输重叠区间 |
+| 44–52 | 排查精度、回收、队列和设备链路问题，核对实现版本 |
+| 53–59 | 估算带宽、显存和实例数，设计对照实验 |
+
+01–52 依据 [vLLM Ascend PD 教程](https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#intro) 整理。实现题以 [vLLM 8cbf5439](https://github.com/vllm-project/vllm/tree/8cbf54392096bb54c605d75e7ec1f6c3fc21d318) 和 [vLLM Ascend 14fee168](https://github.com/vllm-project/vllm-ascend/tree/14fee16806a87674424f821a252a14d80aceab52) 为准。53–59 为补充练习，达标速率参考 [DistServe](https://arxiv.org/abs/2401.09670)。数值题采用假设负载，不代表设备实测。
+
 ## 卡片与费曼笔记格式
 
 ### 问题卡：`cards/<id>.md`

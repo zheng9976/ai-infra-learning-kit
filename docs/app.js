@@ -427,6 +427,17 @@ function gradeCurrent(grade) {
   syncSoon();
 }
 
+function renderSource(source) {
+  if (!source) return '';
+  if (!/^https:\/\//i.test(source)) return esc(source);
+  try {
+    const url = new URL(source);
+    return `<a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${esc(url.hostname + url.hash)}</a>`;
+  } catch {
+    return esc(source);
+  }
+}
+
 function renderSession() {
   const s = state.session;
   const box = $('#reviewSession');
@@ -493,6 +504,7 @@ function renderSession() {
       <div class="reveal-divider"><span>参考答案</span></div>
       <div class="answer md">${renderMD(card.answer)}</div>
       ${card.extra ? `<details class="extra"><summary>补充 / 追问</summary><div class="md">${renderMD(card.extra)}</div></details>` : ''}
+      ${card.source ? `<p class="hint">来源：${renderSource(card.source)}</p>` : ''}
       <div class="grade-row">
         ${gradeButtons.map(([cls, label, hint], i) => `
           <button class="grade grade-${cls}" data-grade="${i}">
@@ -680,7 +692,7 @@ function renderCardList() {
           <div class="md">${renderMD(card.answer)}</div>
           ${card.extra ? `<details class="extra"><summary>补充 / 追问</summary><div class="md">${renderMD(card.extra)}</div></details>` : ''}
           <div class="tag-row">${(card.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>
-          <p class="hint">${card.source ? '来源：' + esc(card.source) + ' · ' : ''}${esc(card.id)}${card.created ? ' · 创建于 ' + esc(card.created) : ''}</p>
+          <p class="hint">${card.source ? '来源：' + renderSource(card.source) + ' · ' : ''}${esc(card.id)}${card.created ? ' · 创建于 ' + esc(card.created) : ''}</p>
         </div>
       </details>
       <details class="card-actions">

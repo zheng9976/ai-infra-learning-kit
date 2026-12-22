@@ -1,7 +1,892 @@
 {
-  "generatedAt": "2026-12-22T02:13:48.972Z",
-  "count": 5,
+  "generatedAt": "2026-12-22T02:52:57.864Z",
+  "count": 64,
   "cards": [
+    {
+      "sha": "85f44086aba63af508380de75b91068404c1a401",
+      "type": "distributed",
+      "id": "pd-01-intro",
+      "question": "PD 分离后，谁保存对话上下文，谁把结果返回用户？",
+      "answer": "P 对输入做前向，把各层可复用状态交给 D。D 用这些状态续算并追加新状态。代理负责编排请求和回传输出，通常不搬运大块 KV。",
+      "tags": [
+        "PD分离",
+        "基础"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#intro",
+      "created": "2026-12-22",
+      "extra": "补充：画出控制流和数据流，标明两者是否经过代理。",
+      "file": "cards/pd/pd-01-intro.md"
+    },
+    {
+      "sha": "39e22e0295d7b60c53b32e88d121ce16e209f21e",
+      "type": "distributed",
+      "id": "pd-02-why",
+      "question": "一条 8K 输入为什么可能让另一条正在流式生成的请求突然停顿？",
+      "answer": "混部时两条请求可能共用一次迭代。长输入带来大量矩阵计算，正在解码的请求要等整步结束。Prefill 往往偏计算密集，低并发 Decode 常受访存限制，具体瓶颈要靠测量确认。",
+      "tags": [
+        "PD分离",
+        "基础"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#why",
+      "created": "2026-12-22",
+      "extra": "追问：若迭代从 20 ms 变成 120 ms，观察哪两个相邻输出的时间戳？",
+      "file": "cards/pd/pd-02-why.md"
+    },
+    {
+      "sha": "98d6ff6bc5b3c63b2ab3d9b27380f2484412f0b7",
+      "type": "distributed",
+      "id": "pd-03-pd-tradeoffs",
+      "question": "什么负载下应优先把 PD 分离和分块预填充做对照？",
+      "answer": "长短输入混杂且流式尾延迟敏感时，先测分块预填充能缓解多少干扰，再测隔离的额外收益。短输入、低负载或慢链路下，跨机传输和两池闲置可能抵消收益。",
+      "tags": [
+        "PD分离",
+        "基础"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#pd-tradeoffs",
+      "created": "2026-12-22",
+      "extra": "补充：固定总卡数，对比同一批请求的 P99 ITL 和达标请求数。",
+      "file": "cards/pd/pd-03-pd-tradeoffs.md"
+    },
+    {
+      "sha": "43dfb5be3a1130af4b83672572ff5eaebf5b0fde",
+      "type": "distributed",
+      "id": "pd-04-pd-tradeoffs",
+      "question": "传 512 MiB 的 KV，有效带宽 25 GiB/s，能据此预言首 token 增加 20 ms 吗？",
+      "answer": "纯搬运时间为 0.5 ÷ 25 秒，即 20 ms。排队、握手、目标分配和同步都可能增加时延。若发送与计算重叠，只有未被遮蔽的部分落在关键路径上。",
+      "tags": [
+        "PD分离",
+        "基础"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#pd-tradeoffs",
+      "created": "2026-12-22",
+      "extra": "追问：带宽减半且无重叠，纯搬运需要多久？",
+      "file": "cards/pd/pd-04-pd-tradeoffs.md"
+    },
+    {
+      "sha": "1371777047e84bcccb809b84be7aef6a0a0cc48d",
+      "type": "distributed",
+      "id": "pd-05-pd-capabilities",
+      "question": "N 个 P 和 M 个 D 如何独立扩容？",
+      "answer": "分别测输入处理能力与持续生成能力。P 看输入排队和待算 token，D 看活跃序列、剩余块和生成间隔。路由还要考虑已有前缀与跨节点链路。实例数和单实例 TP 度是两项不同配置。",
+      "tags": [
+        "PD分离",
+        "基础"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#pd-capabilities",
+      "created": "2026-12-22",
+      "extra": "追问：D 的空闲块接近零时，继续扩 P 会怎样？",
+      "file": "cards/pd/pd-05-pd-capabilities.md"
+    },
+    {
+      "sha": "660bdf510628a5e6a367302017e08d36b6e8ca2a",
+      "type": "distributed",
+      "id": "pd-06-pd-capabilities",
+      "question": "P、D 用不同硬件或不同 TP 度，部署前要验证什么？",
+      "answer": "核对权重和位置编码语义、KV 精度、组件排列、分片映射、内存注册以及跨设备传输后端。用已知输入逐层比对交接前后状态。架构允许独立选型，具体组合仍受实现约束。",
+      "tags": [
+        "PD分离",
+        "基础"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#pd-capabilities",
+      "created": "2026-12-22",
+      "extra": "追问：两端张量形状相同足够吗？",
+      "file": "cards/pd/pd-06-pd-capabilities.md"
+    },
+    {
+      "sha": "47feb3e2d10705edc04b9dba891572b992308157",
+      "type": "vllm",
+      "id": "pd-07-architecture",
+      "question": "PD 请求里 Scheduler、Worker 和 Connector 如何分工？",
+      "answer": "Scheduler 管预算、分块和请求状态。Worker 执行前向与传输。Connector 的调度侧生成转移计划，执行侧消费元数据、提交任务并反馈完成结果。两端各有自己的调度循环。",
+      "tags": [
+        "PD分离",
+        "请求链路"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#architecture",
+      "created": "2026-12-22",
+      "extra": "追问：谁决定一个已收到 KV 的请求能否进入下一轮？",
+      "file": "cards/pd/pd-07-architecture.md"
+    },
+    {
+      "sha": "4daee9bf3d259de1b3bb2b560f10e4f6349d6e2b",
+      "type": "vllm",
+      "id": "pd-08-scheduler",
+      "question": "本轮预算为 8，R1 要解码 1 个 token，R2 还有 12 个输入，R3 等远端 KV。如何分配？",
+      "answer": "假设按此顺序、块足够且允许分块，分配为 1、7、0。R2 还差 5 个输入，暂不采样。R3 可推进传输，但本轮不做模型前向。",
+      "tags": [
+        "PD分离",
+        "请求链路"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#scheduler",
+      "created": "2026-12-22",
+      "extra": "追问：目标长度减去已计算长度后，还受哪些资源限制？",
+      "file": "cards/pd/pd-08-scheduler.md"
+    },
+    {
+      "sha": "5434fc22980d19c42cea924c082065df625c3ec8",
+      "type": "vllm",
+      "id": "pd-09-journey",
+      "question": "教程的 1P1D Pull 示例里，P 设置 max_tokens=1，为什么最终输出可以很长？",
+      "answer": "这是代理给 P 子请求的限制。do_remote_decode 表明生成交给另一端。代理把原始输入与 kv_transfer_params 交给 D，D 按用户的生成条件继续服务。",
+      "tags": [
+        "PD分离",
+        "请求链路"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#journey",
+      "created": "2026-12-22",
+      "extra": "补充：核对代理是否把 P 的首个输出也追加进了 D 输入。",
+      "file": "cards/pd/pd-09-journey.md"
+    },
+    {
+      "sha": "251779bb1f9a9436ca21510bbc7465220eedf6e6",
+      "type": "vllm",
+      "id": "pd-10-journey",
+      "question": "D 发起 READ 时，KV 究竟向哪边流动？",
+      "answer": "D 根据远端引擎、端点和源块信息发起读取。有效数据从 P 的设备内存进入 D 的目标块。调用发起方与数据发送方可以不同。",
+      "tags": [
+        "PD分离",
+        "请求链路"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#journey",
+      "created": "2026-12-22",
+      "extra": "补充：把元数据提交、READ 返回和允许前向标成三个事件。",
+      "file": "cards/pd/pd-10-journey.md"
+    },
+    {
+      "sha": "865d6d2fab5ed32f7b174141c393cc3a7eead10f",
+      "type": "vllm",
+      "id": "pd-11-blocks",
+      "question": "逻辑块 0、1 在 P 是 [7,2]，在 D 是 [3,9]，如何复制？",
+      "answer": "同布局、无前缀跳过时按逻辑位置映射 7→3、2→9。物理编号只在本地块池有意义。D 先分配并保护目标块，避免写入其他请求占用的地址。",
+      "tags": [
+        "PD分离",
+        "请求链路"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#blocks",
+      "created": "2026-12-22",
+      "extra": "追问：若末块仅有 3 个有效 token，复制整块后能新增几个有效位置？",
+      "file": "cards/pd/pd-11-blocks.md"
+    },
+    {
+      "sha": "2d6b190cd8cd8fa844db9d901ef0b3cb35cd4701",
+      "type": "vllm",
+      "id": "pd-12-handoff",
+      "question": "P 已返回 FINISHED，为什么源块还不能回池？",
+      "answer": "远程读取可能仍引用它。request_finished 返回延迟释放信息，P 等待完成反馈或执行约定的安全清理。过早复用会让 D 读到下一请求写入的数据。",
+      "tags": [
+        "PD分离",
+        "请求链路"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#handoff",
+      "created": "2026-12-22",
+      "extra": "补充：画出源块最早可复用的位置。",
+      "file": "cards/pd/pd-12-handoff.md"
+    },
+    {
+      "sha": "9b44f22a053043b44d71315f3c444d7284dd798f",
+      "type": "vllm",
+      "id": "pd-13-handoff",
+      "question": "10 个 prompt token 的 KV 全命中，为什么 D 还从位置 9 开始算？",
+      "answer": "教程的普通 GQA Pull 链路交接缓存和原输入，采样所需的末位置 logits 仍需生成。用前 9 个位置的缓存重算末 token。若协议已交接首个生成 token，须按实际输入重定起点。",
+      "tags": [
+        "PD分离",
+        "请求链路"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#handoff",
+      "created": "2026-12-22",
+      "extra": "追问：如何从 token ID 序列判断首 token 是否重复？",
+      "file": "cards/pd/pd-13-handoff.md"
+    },
+    {
+      "sha": "24805511f295d4d52a4a70cef1c29a890f9ff4cc",
+      "type": "vllm",
+      "id": "pd-14-completion",
+      "question": "num_computed_tokens 已经增加，为什么请求还在 WAITING_FOR_REMOTE_KVS？",
+      "answer": "异步匹配可以先登记预期覆盖量。目标内存可能还在写入。收到 finished_recving 后，普通未抢占请求回到 WAITING，再检查预算和块容量才可能运行。",
+      "tags": [
+        "PD分离",
+        "请求链路"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#completion",
+      "created": "2026-12-22",
+      "extra": "补充：区分前缀命中声明、数据就绪、调度许可。",
+      "file": "cards/pd/pd-14-completion.md"
+    },
+    {
+      "sha": "8e3abc75dfccc3e8869ca430eb512844b830a56d",
+      "type": "vllm",
+      "id": "pd-15-completion",
+      "question": "四个 Worker 中三个报成功，一个报错，能否立即释放所有块？",
+      "answer": "先让已提交的读和后处理全部停止，再汇总预期的 Worker 完成报告。expected_finished_count 统计通知数量。失败需要随完成结果上报，按策略终止或重算，不能消费半份缓存。",
+      "tags": [
+        "PD分离",
+        "请求链路"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#completion",
+      "created": "2026-12-22",
+      "extra": "追问：若每个 Worker 各拷贝 32 层，完成计数是否要乘 32？",
+      "file": "cards/pd/pd-15-completion.md"
+    },
+    {
+      "sha": "05a1e3371d40cb07f5d5414b7acd7b11a091735c",
+      "type": "vllm",
+      "id": "pd-16-completion",
+      "question": "D 恢复前向和 P 回收源块，哪个必须先完成？",
+      "answer": "数据已就绪且读操作停止后，两条控制路径可独立推进。D 解除等待并竞争预算，同时释放通知回到 P，转为 finished_sending 后驱动源块回收。",
+      "tags": [
+        "PD分离",
+        "请求链路"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#completion",
+      "created": "2026-12-22",
+      "extra": "追问：D 已出 token 但 P 占用高，先查哪条反馈？",
+      "file": "cards/pd/pd-16-completion.md"
+    },
+    {
+      "sha": "068ca427b198d6b52152a9884f8b6f6a11716b2c",
+      "type": "vllm",
+      "id": "pd-17-code",
+      "question": "如何从源码追踪一次外部前缀匹配到首个 D 前向？",
+      "answer": "用同一 request ID 串起 get_num_new_matched_tokens、allocate_slots、connector metadata、start_load_kv、KVConnectorOutput 和调度器解除等待的分支。分别记下远端命中量、本地目标块和完成时间。",
+      "tags": [
+        "PD分离",
+        "请求链路"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#code",
+      "created": "2026-12-22",
+      "extra": "补充：把链路按调度进程和执行进程拆开打点。",
+      "file": "cards/pd/pd-17-code.md"
+    },
+    {
+      "sha": "bea4c050a62bc4e0dfebc2664a04613b40abedac",
+      "type": "ascend",
+      "id": "pd-18-ascend",
+      "question": "遇到新模型，如何判断一条 KV 传输路径能否复用？",
+      "answer": "先列出每层的缓存组与 spec，再确认每组有效状态、物理布局和块映射。最后核对 TP 的 head 分片、CP 的位置分片及读写发起方式。每一维都可能改变传输计划。",
+      "tags": [
+        "PD分离",
+        "缓存布局"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#ascend",
+      "created": "2026-12-22",
+      "extra": "补充：为一个混合注意力模型列出不能统一按 K/V 处理的状态。",
+      "file": "cards/pd/pd-18-ascend.md"
+    },
+    {
+      "sha": "e94dfb9eae8378a04de1504c66d53271fd5beae8",
+      "type": "ascend",
+      "id": "pd-19-kv-hybrid",
+      "question": "GLM-5.3-Flash 示例为何有五组缓存？三个 KDA 组与 MTP=3 有什么关系？",
+      "answer": "示例把 MLA 与 Indexer 放入一组，环形状态一组，34 个 KDA 层按连续结构分成 12、11、11 三组。分组源于层排列。MTP 的 3 表示草拟步数，可复用一个 MTP 层。",
+      "tags": [
+        "PD分离",
+        "缓存布局"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#kv-hybrid",
+      "created": "2026-12-22",
+      "extra": "追问：同组共用块表时，不同层如何避免写入同一地址？",
+      "file": "cards/pd/pd-19-kv-hybrid.md"
+    },
+    {
+      "sha": "34e467b25092dcc4260683298ce7e7d57a74002b",
+      "type": "ascend",
+      "id": "pd-20-kv-hybrid",
+      "question": "状态页 561152 B，MLA 每 token 1024 B，按 128 对齐，为什么 B 变成 640？",
+      "answer": "先算覆盖状态所需容量，561152 ÷ 1024 = 548。向上取到 128 的倍数得到 640。此时页为 640 KiB。该数值依赖教程中的 TP8、精度和共享池配置。",
+      "tags": [
+        "PD分离",
+        "缓存布局"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#kv-hybrid",
+      "created": "2026-12-22",
+      "extra": "追问：若只按 512 个 token 分页，会少多少字节？",
+      "file": "cards/pd/pd-20-kv-hybrid.md"
+    },
+    {
+      "sha": "18d49647d594928405734170eed057c611e25344",
+      "type": "ascend",
+      "id": "pd-21-kv-hybrid",
+      "question": "关闭前缀缓存且 lookahead=3，Mamba 的 4 个槽和 circular 的 7 行分别表示什么？",
+      "answer": "教程普通调度下，一个槽保存正式状态，三个槽为草稿预留。Indexer 压缩比为 4，环形容量为 4+3 行，行都在同一逻辑状态块内。异步接收阶段不要沿用普通 attention 的预留量。",
+      "tags": [
+        "PD分离",
+        "缓存布局"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#kv-hybrid",
+      "created": "2026-12-22",
+      "extra": "追问：为什么分配成功不能证明草稿已被接受？",
+      "file": "cards/pd/pd-21-kv-hybrid.md"
+    },
+    {
+      "sha": "feb51a64ade1e06281bbe105d90cea0fb921130d",
+      "type": "ascend",
+      "id": "pd-22-kv-hybrid",
+      "question": "打开前缀缓存并使用 align，旧状态被回收后为何还留空位？",
+      "answer": "逻辑索引仍要与历史位置对齐。用空标记替代旧物理块，保留当前正式状态和所需预留槽。压紧列表会改变后续状态的位置含义。",
+      "tags": [
+        "PD分离",
+        "缓存布局"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#kv-hybrid",
+      "created": "2026-12-22",
+      "extra": "追问：若关闭前缀缓存，只设 align 能否得到同样分配？",
+      "file": "cards/pd/pd-22-kv-hybrid.md"
+    },
+    {
+      "sha": "561becadfbd6d32de3c6ff609605d8f0e19772b2",
+      "type": "ascend",
+      "id": "pd-23-kv-register",
+      "question": "注册 KV 内存和传输一次请求的 KV 有何区别？",
+      "answer": "初始化基于底层分配合并共享视图的范围，向传输引擎注册可访问内存。握手发布层、组及组件描述符。具体请求到来后，才依据块表选择搬运片段。",
+      "tags": [
+        "PD分离",
+        "缓存布局"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#kv-register",
+      "created": "2026-12-22",
+      "extra": "追问：为什么多个共享存储的张量不宜各自重复注册？",
+      "file": "cards/pd/pd-23-kv-register.md"
+    },
+    {
+      "sha": "17632693145c328ce5e169089ec5ae48ead8b5e0",
+      "type": "ascend",
+      "id": "pd-24-kv-register",
+      "question": "一页含 36 KiB conv、512 KiB recurrent、92 KiB 填充。conv 应复制多长，如何定位下一页？",
+      "answer": "只传 conv 时 payload 为 36 KiB，下一页同组件起点相距 640 KiB。recurrent 使用自身基址和长度。把 stride 当长度会连邻接组件与填充一起覆盖。",
+      "tags": [
+        "PD分离",
+        "缓存布局"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#kv-register",
+      "created": "2026-12-22",
+      "extra": "追问：若目标页跨度为 768 KiB，块内格式一致时如何分别定位？",
+      "file": "cards/pd/pd-24-kv-register.md"
+    },
+    {
+      "sha": "faca1f99837664502ba8eb3ab7c7282272467bf2",
+      "type": "ascend",
+      "id": "pd-25-kv-register",
+      "question": "12 个 640 KiB 主池与 12 个 40 KiB 小池，每池有 n 页，预留多少空间？",
+      "answer": "总计 n × 12 × (640+40) KiB，即 n × 8355840 字节。不同组可以用互斥的活跃块号共享同一个池。估算时按底层分配计一次，避免重复累加别名视图。",
+      "tags": [
+        "PD分离",
+        "缓存布局"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#kv-register",
+      "created": "2026-12-22",
+      "extra": "追问：一个 ID 在某个池中未用，能否无条件分配给另一请求？",
+      "file": "cards/pd/pd-25-kv-register.md"
+    },
+    {
+      "sha": "d11e6914bad8012ff76e75b28e6c027c3e02c911",
+      "type": "ascend",
+      "id": "pd-26-kv-blocks",
+      "question": "逻辑块 5 展开比例为 4，组件基址 1000、字节跨度 256，第 2 个子块从哪里开始？",
+      "answer": "子块从 0 编号，物理编号为 5×4+1=21。起始地址为 1000+21×256=6376。目标端独立计算自己的编号和跨度，只复制有效长度。",
+      "tags": [
+        "PD分离",
+        "缓存布局"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#kv-blocks",
+      "created": "2026-12-22",
+      "extra": "追问：MLA 的 NoPE 与 RoPE 若共享物理页，为什么不能硬编码两份独立 K/V？",
+      "file": "cards/pd/pd-26-kv-blocks.md"
+    },
+    {
+      "sha": "fe1a894b76fcd8def240330c0c3a541d685f27be",
+      "type": "ascend",
+      "id": "pd-27-kv-blocks",
+      "question": "Full 或 MLA 已命中前缀时，源块和目标块怎么对齐？",
+      "answer": "在对称 TP、无 CP、相同逻辑页的示例中，先把源页展开成 kernel 块，再跳过已计算 token 数整除 kernel 块大小所得的完整块。目标使用待填块表，单独核对首尾有效位置。",
+      "tags": [
+        "PD分离",
+        "缓存布局"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#kv-blocks",
+      "created": "2026-12-22",
+      "extra": "追问：已算 10 个 token、每块 4 个时应跳过几个完整块？",
+      "file": "cards/pd/pd-27-kv-blocks.md"
+    },
+    {
+      "sha": "dc2c5e9cdc42f669852bda5b027fba9c794b1b29",
+      "type": "ascend",
+      "id": "pd-28-kv-blocks",
+      "question": "SWA 中 P 保留逻辑块 4–9，D 需要 6–9，能直接将两张表从头配对吗？",
+      "answer": "共同起点是 max(4,6)=6。先按逻辑位置裁掉 P 的 4、5，再将相同位置的块展开并配对。若源端缺失目标需要的历史，还要核实是否能重算。",
+      "tags": [
+        "PD分离",
+        "缓存布局"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#kv-blocks",
+      "created": "2026-12-22",
+      "extra": "追问：从头配对会把 D 的位置 6 写成谁的内容？",
+      "file": "cards/pd/pd-28-kv-blocks.md"
+    },
+    {
+      "sha": "aa62e2333ac4f61ff5d9b86c10f7ac00d1054c9a",
+      "type": "ascend",
+      "id": "pd-29-kv-blocks",
+      "question": "Mamba 与 circular 在选取正式状态时有何区别？",
+      "answer": "Mamba 先排除 P 的投机尾槽，D 侧若有 s 个预留槽则取倒数第 s+1 项，再逐组件传输。两端配置一致的 circular 可按相同展开比例整页配对，仍需校验环形游标。",
+      "tags": [
+        "PD分离",
+        "缓存布局"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#kv-blocks",
+      "created": "2026-12-22",
+      "extra": "追问：D 的表为 [8,9,10,11] 且预留 3 个，应写入哪个块？",
+      "file": "cards/pd/pd-29-kv-blocks.md"
+    },
+    {
+      "sha": "72862e071ea1af85dc8146c991c110dc8eb3556f",
+      "type": "distributed",
+      "id": "pd-30-tp-heads",
+      "question": "不等 TP 传 GQA 缓存，HND 布局为什么更容易按 head 搬运？",
+      "answer": "块内 HND 把一个 head 的所有 token 放在连续区间。NHD 下每个 token 内各有一段目标 head，段间可能夹杂别的 head。后者需分段传输或转换。",
+      "tags": [
+        "PD分离",
+        "并行映射"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#tp-heads",
+      "created": "2026-12-22",
+      "extra": "追问：单 KV head、无填充时，这两种布局的字节顺序有何区别？",
+      "file": "cards/pd/pd-30-tp-heads.md"
+    },
+    {
+      "sha": "4efb99c636a01ff9bd9e948e345de1482302e4bd",
+      "type": "distributed",
+      "id": "pd-31-tp-heads",
+      "question": "8 个 KV head，P TP2 到 D TP4，D rank 1 从哪里取多少字节？",
+      "answer": "假设连续均分，D1 要全局 head 2、3，P0 持有 0–3。每块 4 token、维度 64、BF16 时，每 head 为 512 B。对单层单个 K 组件，从 P0 块内偏移 1024 B 取 1024 B 写到 D1 块首。",
+      "tags": [
+        "PD分离",
+        "并行映射"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#tp-heads",
+      "created": "2026-12-22",
+      "extra": "追问：V 组件的基址能否直接复用 K 的基址？",
+      "file": "cards/pd/pd-31-tp-heads.md"
+    },
+    {
+      "sha": "34e776320a9bb0e06dd8c61e9763295ff8a2953e",
+      "type": "distributed",
+      "id": "pd-32-tp-heads",
+      "question": "P TP4 到 D TP2 时，8 个 KV head 如何汇入 D0？",
+      "answer": "D0 需要 0–3，分别取 P0 的 0–1 与 P1 的 2–3，按全局 head 交集确定目标偏移。若 TP 超过 KV head 数形成副本，每段只选一个完整来源。MLA 共享 latent 需另看布局。",
+      "tags": [
+        "PD分离",
+        "并行映射"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#tp-heads",
+      "created": "2026-12-22",
+      "extra": "追问：为什么用 Q head 数求交集会错？",
+      "file": "cards/pd/pd-32-tp-heads.md"
+    },
+    {
+      "sha": "3ed875799a2b104deb737663305edd9fcb9a2901",
+      "type": "distributed",
+      "id": "pd-33-tp-mamba",
+      "question": "不等 TP 搬运 recurrent 状态时，偏移加在源端还是目标端？",
+      "answer": "连续按 head 切分且比例为整数时，较小 TP 度的一端持有较大片段。若小片为 S 字节，第 k 片在大片内偏移 k×S。P 的 TP 度较大则向 D 拼接，D 的 TP 度较大则从 P 切出。",
+      "tags": [
+        "PD分离",
+        "并行映射"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#tp-mamba",
+      "created": "2026-12-22",
+      "extra": "追问：若状态是完整副本，是否还要拼接所有 rank？",
+      "file": "cards/pd/pd-33-tp-mamba.md"
+    },
+    {
+      "sha": "a76c2963ca5405ac41af7f95b7c482015f481a5b",
+      "type": "distributed",
+      "id": "pd-34-tp-mamba",
+      "question": "GDN 的 conv 每行依次是 8 个 Q、8 个 K、8 个 V 通道，如何取后半 head？",
+      "answer": "每行分别取 [4,8)、[12,16)、[20,24)，按元素字节数换算偏移。直接取后 12 个通道会丢失 Q。切片还要逐行重复，Mamba2 则按实际 x、B、C 段宽计算。",
+      "tags": [
+        "PD分离",
+        "并行映射"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#tp-mamba",
+      "created": "2026-12-22",
+      "extra": "追问：若为 BF16，第 2 行 Q 目标片的起点距首行起点多少字节？",
+      "file": "cards/pd/pd-34-tp-mamba.md"
+    },
+    {
+      "sha": "08bd3097da71bc41d28edbb60f2918a34d34f1c0",
+      "type": "distributed",
+      "id": "pd-35-cp-layout",
+      "question": "DCP 中 C、I、B、K 分别决定什么？",
+      "answer": "C 为分片 rank 数，I 为连续分给同一 rank 的 token 数，B 是每 rank 的调度页容量，K 是 kernel 块容量。一个虚拟页覆盖 B×C 个全局位置。PCP 的计算分配不能直接替代 DCP 的持久化位置。",
+      "tags": [
+        "PD分离",
+        "并行映射"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#cp-layout",
+      "created": "2026-12-22",
+      "extra": "补充：每个 rank 有 2 个 kernel 块，整个虚拟页有 4 个不同位置分片。",
+      "file": "cards/pd/pd-35-cp-layout.md"
+    },
+    {
+      "sha": "1b9714e4793f8bcf12af9edc3122632e374871ef",
+      "type": "distributed",
+      "id": "pd-36-cp-layout",
+      "question": "C=2，I=4，B=8，全局 token 13 落在哪个 rank 和 slot？",
+      "answer": "令 q=⌊t/I⌋，owner=q mod C，本地位置 u=⌊q/C⌋×I+t mod I。t=13 得 q=3、owner=1、u=5。若本地页表第 0 项为 7，则 slot=7×8+5=61，其他 rank 标记无效。",
+      "tags": [
+        "PD分离",
+        "并行映射"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#cp-layout",
+      "created": "2026-12-22",
+      "extra": "追问：把 t 改到 16，页索引如何变化？",
+      "file": "cards/pd/pd-36-cp-layout.md"
+    },
+    {
+      "sha": "c8feba2018e455c6a438384e346d3b57f3c8125a",
+      "type": "distributed",
+      "id": "pd-37-cp-pull",
+      "question": "P 用 DCP2、I=4，D 不分片，D 的前 16 个 token 如何收齐？",
+      "answer": "以 4 个 token 为一块，目标依次从 P0、P1、P0、P1 获取。分别查两端绝对位置对应的页号和子块号，再按源 rank 聚合读请求。相同块号在不同 rank 上可能是不同内容。",
+      "tags": [
+        "PD分离",
+        "并行映射"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#cp-pull",
+      "created": "2026-12-22",
+      "extra": "补充：逐项列出 P 侧本地起点 0、0、4、4 对应的全局位置。",
+      "file": "cards/pd/pd-37-cp-pull.md"
+    },
+    {
+      "sha": "3d38e574c22b0e75f26205aff721c1f11cf6eea3",
+      "type": "distributed",
+      "id": "pd-38-cp-pull",
+      "question": "候选来源是 [0,1,2,3]，其中 [0,1] 与 [2,3] 各复制同一 head 片段，DCP=2，选几个来源？",
+      "answer": "选一整组副本，例如 [0,1]，按每个全局位置的 owner 在组内取数据。副本之间可择一，组内两份位置分片则互补。非 DCP 分片的状态按自己的 spec 处理。",
+      "tags": [
+        "PD分离",
+        "并行映射"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#cp-pull",
+      "created": "2026-12-22",
+      "extra": "追问：为何只从 rank 0 拉整段会缺失 token？",
+      "file": "cards/pd/pd-38-cp-pull.md"
+    },
+    {
+      "sha": "a942c0aafe94b53ca270a18abe54c39e9f23644a",
+      "type": "distributed",
+      "id": "pd-39-cp-boundaries",
+      "question": "C=2、I=1、K=4 时，为什么不能直接从 P0 拉一块写入连续目标？",
+      "answer": "P0 里可能是 0、2、4、6，目标需要 0、1、2、3。教程的整块 Pull 要求两端 K 相同、I 是 K 的正整数倍且 B 可被 I 整除。真实部署还要遵守后端配置约束。",
+      "tags": [
+        "PD分离",
+        "并行映射"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#cp-boundaries",
+      "created": "2026-12-22",
+      "extra": "补充：实际服务还要核对 cp_kv_cache_interleave_size。教程对应版本要求显式设为缓存 block_size。",
+      "file": "cards/pd/pd-39-cp-boundaries.md"
+    },
+    {
+      "sha": "53394d95272fabaf6d28c809f8eb91ab3f0bb73a",
+      "type": "distributed",
+      "id": "pd-40-cp-boundaries",
+      "question": "D 已算 6 个 token，K=4，D 输入 19 个，P 可供 20 个，Pull 读哪些块？",
+      "answer": "示例起点向下对齐到 4，右端取 min(19−1,20)=18，右端不含。块起点为 4、8、12、16。按块搬运的边缘字节不会扩展有效前缀，D 末位置仍要计算。",
+      "tags": [
+        "PD分离",
+        "并行映射"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#cp-boundaries",
+      "created": "2026-12-22",
+      "extra": "追问：首个块覆盖的 4、5 原来属于哪段前缀？",
+      "file": "cards/pd/pd-40-cp-boundaries.md"
+    },
+    {
+      "sha": "c657473beb8c39814b78635194c2da97e045cc7c",
+      "type": "distributed",
+      "id": "pd-41-cp-boundaries",
+      "question": "P 页容量 8、D 页容量 4，K 均为 4，命中前缀后如何找本地位置 u=12？",
+      "answer": "两端本地位置恰好相同时，P 查第 1 页的第 1 个子块，D 查第 3 页的第 0 个子块，均从 0 编号。绝对索引要查完整表 local_full_group_block_ids。若分片不同，先分别求 u。",
+      "tags": [
+        "PD分离",
+        "并行映射"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#cp-boundaries",
+      "created": "2026-12-22",
+      "extra": "追问：若待填表从第 3 页开始，直接用索引 3 会怎样？",
+      "file": "cards/pd/pd-41-cp-boundaries.md"
+    },
+    {
+      "sha": "2bfa022f1410c3e3951ba8baf3a5e84dcdd44a4a",
+      "type": "distributed",
+      "id": "pd-42-layerwise",
+      "question": "Layerwise Push 为什么可能先把请求送到 D？",
+      "answer": "D 先保留接收块并返回端点和目标表，代理再把目标信息交给 P。P 在每层数据就绪后发起 WRITE。普通 Pull 示例则由 D 在获知 P 的源信息后发起 READ。",
+      "tags": [
+        "PD分离",
+        "逐层传输"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#layerwise",
+      "created": "2026-12-22",
+      "extra": "追问：两种模式下有效载荷的方向有改变吗？",
+      "file": "cards/pd/pd-42-layerwise.md"
+    },
+    {
+      "sha": "5a3e65ba4a4cd5483744e201d5c2c6cbd877a199",
+      "type": "distributed",
+      "id": "pd-43-layerwise",
+      "question": "P 发完第一层后，D 是否可以立刻开始完整 Decode？",
+      "answer": "逐层提交让前一层传输和后一层计算重叠。教程路径等待必要写入完成，经过 DONE、ACK 和多方报告汇总后才能恢复调度。最后几层传输仍可能留在关键路径上。",
+      "tags": [
+        "PD分离",
+        "逐层传输"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#layerwise",
+      "created": "2026-12-22",
+      "extra": "追问：若 L0 传输 3 ms、L1 计算 5 ms，最多隐藏多少 L0 传输？",
+      "file": "cards/pd/pd-43-layerwise.md"
+    },
+    {
+      "sha": "914725ef2487ce9dceaa9c4c529934a21e83d25a",
+      "type": "troubleshooting",
+      "id": "pd-44-practice",
+      "question": "D 端日志显示读取结束却一直没有输出，沿哪条链排查？",
+      "answer": "按请求核对未完成任务、后处理、各 rank 完成数、失败标记和调度器接收集合。若已退出远端等待，再看队列、可用块、token 预算和第一步前向。",
+      "tags": [
+        "PD分离",
+        "排障"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#practice",
+      "created": "2026-12-22",
+      "extra": "追问：哪个时间差能隔离恢复后的排队？",
+      "file": "cards/pd/pd-44-practice.md"
+    },
+    {
+      "sha": "6753962f5542ee096e1f2fbc7d7b9972d20645eb",
+      "type": "troubleshooting",
+      "id": "pd-45-practice",
+      "question": "P 端积压的块在插入一个短请求后突然释放，优先怀疑什么？",
+      "answer": "先看空闲迭代是否继续上报 connector 输出、消费释放通知及执行租约检查。若新请求只触发了停滞的事件循环，盲目加大缓存会掩盖问题。",
+      "tags": [
+        "PD分离",
+        "排障"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#practice",
+      "created": "2026-12-22",
+      "extra": "追问：如何通过空载期间的完成队列长度验证？",
+      "file": "cards/pd/pd-45-practice.md"
+    },
+    {
+      "sha": "ddaead674bf225360a68d9de874f41ec8a46d8d3",
+      "type": "troubleshooting",
+      "id": "pd-46-practice",
+      "question": "传输成功但续写异常，怎样找到第一处差异？",
+      "answer": "固定模型版本、输入 ID、位置和采样。比较 P 写完后的有效片段与 D 消费前对应片段，先还原相同层、head 和全局 token 顺序。若一致，再比首步 logits、状态恢复和采样。",
+      "tags": [
+        "PD分离",
+        "排障"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#practice",
+      "created": "2026-12-22",
+      "extra": "追问：为什么不能直接比较含未初始化 padding 的整页哈希？",
+      "file": "cards/pd/pd-46-practice.md"
+    },
+    {
+      "sha": "696c632c4e60ffffe07912be7c8c1c920977207d",
+      "type": "troubleshooting",
+      "id": "pd-47-practice",
+      "question": "冷请求正确，前缀命中或开启 MTP 后出错，怎样缩小范围？",
+      "answer": "分别跑无命中、仅命中、仅 MTP、两者兼有四组。核对跳过量和 SWA 起点，确认压缩倍率只应用一次，再检查正式状态槽、已接受长度与环形有效行。",
+      "tags": [
+        "PD分离",
+        "排障"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#practice",
+      "created": "2026-12-22",
+      "extra": "追问：把输入长度放在块边界前后各一个 token 有什么价值？",
+      "file": "cards/pd/pd-47-practice.md"
+    },
+    {
+      "sha": "de53ba9ab35ec641e396827ea5981e6ce14057af",
+      "type": "troubleshooting",
+      "id": "pd-48-practice",
+      "question": "注册设备内存失败，应记录哪些边界？",
+      "answer": "区分后端初始化与注册失败。记录底层分配首尾、视图偏移、实际注册长度、对齐约束和复用范围。验证注册区间完全落在有效分配内，避免只移动起点却保留原长度。",
+      "tags": [
+        "PD分离",
+        "排障"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#practice",
+      "created": "2026-12-22",
+      "extra": "追问：怎样证明两个视图来自同一分配？",
+      "file": "cards/pd/pd-48-practice.md"
+    },
+    {
+      "sha": "20167649f0ce05db399aeabba00274c9bd736951",
+      "type": "troubleshooting",
+      "id": "pd-49-practice",
+      "question": "短请求随长请求一起延迟，怎样判断是不是传输批次屏障？",
+      "answer": "拆出调度等待、传输线程等待、单请求完成和批次发布。若短请求早已读完却等长请求才上报，对比 batch 与 request 模式。独立上报仍可能受线程池或共享链路拥塞影响。",
+      "tags": [
+        "PD分离",
+        "排障"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#practice",
+      "created": "2026-12-22",
+      "extra": "追问：为何只看平均传输带宽不够？",
+      "file": "cards/pd/pd-49-practice.md"
+    },
+    {
+      "sha": "5fb40f31e5eb9e72a5cebd3a72e99e0deaf4df9e",
+      "type": "troubleshooting",
+      "id": "pd-50-practice",
+      "question": "HIXL 已建链但 READ 或 WRITE 超时，怎样区分网络和执行问题？",
+      "answer": "确认实际后端，按时间关联两端 plog 和设备日志。先查最早的 CQE 错误、重传耗尽或掉链。若仅流同步超时，继续查设备任务和版本。分开记录传输超时、重传窗口与源块租约。",
+      "tags": [
+        "PD分离",
+        "排障"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#practice",
+      "created": "2026-12-22",
+      "extra": "追问：延长 P 的保留时间能否修复设备链路故障？",
+      "file": "cards/pd/pd-50-practice.md"
+    },
+    {
+      "sha": "3112ad2cf6cf91e1045f12d278a7948815fbf7d7",
+      "type": "troubleshooting",
+      "id": "pd-51-practice",
+      "question": "主机 ping 正常，某对 NPU 仍无法传输，怎样验证数据路径？",
+      "answer": "把报错 rank 映射到物理设备和实际协议，核对设备地址、链路历史、TLS 配置。A2/A3 可检查 hccn_tool 信息，其他平台按具体协议选择工具。在原设备对上做同协议最小传输，再换端点对照。",
+      "tags": [
+        "PD分离",
+        "排障"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#practice",
+      "created": "2026-12-22",
+      "extra": "追问：故障始终跟随一个端点时先收集哪些错误计数？",
+      "file": "cards/pd/pd-51-practice.md"
+    },
+    {
+      "sha": "eecd9db3619f5aab111d06582fc46bdb08ae771d",
+      "type": "vllm",
+      "id": "pd-52-sources",
+      "question": "把教程结论用于另一个 vLLM Ascend 版本前要核对哪些条件？",
+      "answer": "教程基于 vLLM 8cbf5439 与 vLLM Ascend 14fee168。基础案例是 GQA、1P1D、V2 Pull。先确认实际 connector、模型 spec、TP/CP 和是否启用 MTP，再检查源码中匹配、传输和释放条件。",
+      "tags": [
+        "PD分离",
+        "源码阅读"
+      ],
+      "source": "https://nwpu-zxr.github.io/vllm-ascend-pd-tutorial/#sources",
+      "created": "2026-12-22",
+      "extra": "补充：教程版本的 MLA/SFA 可走 DCP，普通 GQA 示例维持 DCP=1。不要跨模型直接套用。",
+      "file": "cards/pd/pd-52-sources.md"
+    },
+    {
+      "sha": "a199d316d75317871a9a63048d7717f7275d759d",
+      "type": "distributed",
+      "id": "pd-53-capacity",
+      "question": "如何估算 4096 个输入 token 的标准 GQA 缓存量？",
+      "answer": "每 token 字节数为 2×层数×KV head 数×head 维度×元素字节数。32 层、8 个 KV head、维度 128、BF16 得 128 KiB/token，4096 个共 512 MiB。按全模型单份计，未计复制、对齐和协议开销。",
+      "tags": [
+        "PD分离",
+        "性能评估"
+      ],
+      "source": "原创算例与压测设计",
+      "created": "2026-12-22",
+      "extra": "追问：若已复用 75% 且边界对齐，还需搬多少？",
+      "file": "cards/pd/pd-53-capacity.md"
+    },
+    {
+      "sha": "143c6834abfb782ec41cef46e92ee8f3a4e1410c",
+      "type": "distributed",
+      "id": "pd-54-capacity",
+      "question": "每秒 40 个请求，每个传 512 MiB，一条有效 25 GiB/s 的共享链路够吗？",
+      "answer": "平均需求为 20 GiB/s，已占 80%。理想持续上界为每秒 50 个请求。突发、重复发送和其他流量会增加排队，应观察分位数和实际链路计数。",
+      "tags": [
+        "PD分离",
+        "性能评估"
+      ],
+      "source": "原创算例与压测设计",
+      "created": "2026-12-22",
+      "extra": "追问：若每请求翻倍，积压会以多快的速度增长？",
+      "file": "cards/pd/pd-54-capacity.md"
+    },
+    {
+      "sha": "537809da5af2d0fa4935f2d9d24ac3c43b1db1c3",
+      "type": "distributed",
+      "id": "pd-55-capacity",
+      "question": "每秒完成 30 次 Prefill，源块平均多保留 200 ms，额外占用多少？",
+      "answer": "稳态且每次独占 512 MiB 时，平均在途请求为 30×0.2=6，额外源缓存约 3 GiB。D 侧预留另算。若大小与等待相关，应按每请求字节数乘保留时长求和再除以观察窗口。",
+      "tags": [
+        "PD分离",
+        "性能评估"
+      ],
+      "source": "原创算例与压测设计",
+      "created": "2026-12-22",
+      "extra": "追问：为何传输变慢也会表现为 P 侧块不足？",
+      "file": "cards/pd/pd-55-capacity.md"
+    },
+    {
+      "sha": "cc4881cb91c6bc9a28b2b73d9be35a6eb1df42ed",
+      "type": "distributed",
+      "id": "pd-56-capacity",
+      "question": "首 token 在 100 ms 到达，之后在 120、140、300 ms 到达，如何读 TTFT、ITL 和 TPOT？",
+      "answer": "以发出请求为 0，TTFT 为 100 ms。逐 token 间隔为 20、20、160 ms。按首末时间差除以后续 token 个数，TPOT 约 66.7 ms。若流式消息合并多个 token，需要额外时间戳。",
+      "tags": [
+        "PD分离",
+        "性能评估"
+      ],
+      "source": "原创算例与压测设计",
+      "created": "2026-12-22",
+      "extra": "追问：为什么平均 TPOT 可能掩盖生成中的卡顿？",
+      "file": "cards/pd/pd-56-capacity.md"
+    },
+    {
+      "sha": "94ccc8247f3f47a0fb272c2724aa2f17a5bc306f",
+      "type": "distributed",
+      "id": "pd-57-distserve",
+      "question": "吞吐更高的 PD 配置为何可能服务更少达标请求？",
+      "answer": "先规定时延门槛与统计口径。例如 10 秒完成 100 个请求，只有 72 个同时满足首字和生成速度要求，达标速率为 7.2 请求/秒。对比部署容量还应固定资源并扫描到达率，检查要求的达标比例。",
+      "tags": [
+        "PD分离",
+        "性能评估"
+      ],
+      "source": "https://arxiv.org/abs/2401.09670",
+      "created": "2026-12-22",
+      "extra": "追问：能否把两个独立的 90% 达标率直接相乘？",
+      "file": "cards/pd/pd-57-distserve.md"
+    },
+    {
+      "sha": "b3da2f26a78122e000403c44eee7c6a3bc3cfed3",
+      "type": "distributed",
+      "id": "pd-58-capacity",
+      "question": "P 每实例每秒处理 6000 输入 token，D 每实例每秒生成 600 token，平均输入 3000、输出 300，目标 5 请求/秒，需要几个实例？",
+      "answer": "按给定阶段工作量，P 需 15000÷6000=2.5，D 需 1500÷600=2.5，分别向上取整得 3P3D。这是平均负载下的初估，还须验证并发、显存、链路和尾延迟。",
+      "tags": [
+        "PD分离",
+        "性能评估"
+      ],
+      "source": "原创算例与压测设计",
+      "created": "2026-12-22",
+      "extra": "追问：若前缀复用使实际输入工作量减半，哪一池先成为瓶颈？",
+      "file": "cards/pd/pd-58-capacity.md"
+    },
+    {
+      "sha": "14a782fb30952c617cf44631d3f6ee5599e591cf",
+      "type": "distributed",
+      "id": "pd-59-capacity",
+      "question": "如何设计一组公平的 PD 与混部对照实验？",
+      "answer": "固定总卡数、模型、精度、输入输出分布、采样和请求到达轨迹。分别测混部、分块混部、PD，在冷热前缀和多档负载下重复。记录质量、失败率、TTFT、ITL、达标速率、传输耗时和两池峰值占用。",
+      "tags": [
+        "PD分离",
+        "性能评估"
+      ],
+      "source": "原创算例与压测设计",
+      "created": "2026-12-22",
+      "extra": "追问：若 PD 多用一倍卡，应该增加什么归一化指标？",
+      "file": "cards/pd/pd-59-capacity.md"
+    },
     {
       "sha": "f25651f0a9ea562ffd5aebe9e32a4dfb26c25a33",
       "type": "inference",
