@@ -1,3 +1,4 @@
+import { LIMITS } from '../../docs/srs.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseFrontMatter } from './frontmatter.mjs';
@@ -53,7 +54,10 @@ export function loadCards(root) {
     if (seen.has(id)) throw new Error(`${rel}: id "${id}" 与 ${seen.get(id)} 重复`);
     seen.set(id, rel);
 
+    const type = d.type ?? 'inference';
+    if (typeof type !== 'string' || !Object.hasOwn(LIMITS, type)) throw new Error(`${rel}: 未知知识类型 ${type}`);
     cards.push({
+      type,
       id,
       question,
       answer,

@@ -6,6 +6,7 @@ answer: |
 
   - 可以写要点
   - 可以写公式或 `行内代码`
+type: inference
 tags: [inference]
 source: ""
 created: {{date}}

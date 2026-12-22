@@ -3,22 +3,45 @@ import { AGAIN_MS, DAY_MS, dayKey, gradeCard, mergeStates } from '../docs/srs.js
 
 const t0 = Date.UTC(2026, 0, 1, 4, 0, 0);
 
-// 新卡：记得 → 1 天，ease 不变
-let s = gradeCard(undefined, 2, t0);
-assert.equal(s.interval, 1);
-assert.equal(s.reps, 1);
-assert.equal(s.ease, 2.5);
-assert.equal(s.due, t0 + DAY_MS);
-assert.equal(s.introducedAt, t0);
-assert.equal(s.history.length, 1);
+// All first grades get reinforcement, then gaps are relative to the actual review.
+for (const grade of [0, 1, 2, 3]) {
+  const first = gradeCard(undefined, grade, t0);
+  assert.equal(first.due, t0 + AGAIN_MS);
+  assert.equal(first.interval, 0);
+  assert.equal(first.introducedAt, t0);
+}
 
-// 第二次记得 → 6 天；第三次 → 6 × 2.5 = 15 天
-s = gradeCard(s, 2, t0 + DAY_MS);
-assert.equal(s.interval, 6);
-assert.equal(s.reps, 2);
-s = gradeCard(s, 2, t0 + 7 * DAY_MS);
-assert.equal(s.interval, 15);
-assert.equal(s.reps, 3);
+let s = gradeCard(undefined, 2, t0);
+for (const day of [1, 3, 7, 14, 30, 60, 90, 270]) {
+  s = gradeCard(s, 2, s.due);
+  assert.equal(s.due, t0 + AGAIN_MS + day * DAY_MS);
+}
+const limits = { fundamentals: 365, inference: 180, transformer: 180, distributed: 180,
+  vllm: 90, ascend: 90, troubleshooting: 60 };
+for (const [type, limit] of Object.entries(limits)) {
+  let card;
+  for (let i = 0; i < 12; i++) {
+    card = gradeCard(card, 3, card?.due ?? t0, { type });
+    assert.ok(card.interval <= limit);
+  }
+  assert.equal(card.interval, Math.min(limit, 270));
+  assert.equal(mergeStates(card, card, type).due, card.due);
+  const old = { ...card, interval: 1502, history: [] };
+  assert.equal(mergeStates(old, null, type).due, old.lastReview + limit * DAY_MS);
+}
+
+// Replay pre-upgrade events with their original scheduling semantics.
+const oldFirst = gradeCard(undefined, 2, t0, { staged: false });
+const oldSecond = gradeCard(oldFirst, 2, oldFirst.due, { staged: false });
+assert.equal(mergeStates(oldFirst, oldSecond).interval, 6);
+const mixed = gradeCard(oldSecond, 2, oldSecond.due);
+assert.equal(mergeStates(mixed, oldSecond).due, mixed.due);
+
+s = gradeCard(undefined, 2, t0);
+s = gradeCard(s, 2, s.due);
+s = gradeCard(s, 2, s.due);
+assert.equal(gradeCard(s, 1, s.due).interval, 2);
+assert.equal(gradeCard(s, 3, s.due).interval, 6);
 
 // 忘记 → 10 分钟后重来，lapses+1，ease 降低，reps 清零
 const forgotten = gradeCard(s, 0, t0 + 22 * DAY_MS);
@@ -33,14 +56,7 @@ const relearned = gradeCard(forgotten, 2, t0 + 23 * DAY_MS);
 assert.equal(relearned.interval, 1);
 assert.equal(relearned.reps, 1);
 
-// 简单：新卡给 2 天，ease +0.1
 const easy = gradeCard(undefined, 3, t0);
-assert.equal(easy.interval, 2);
-assert.equal(easy.ease, 2.6);
-assert.equal(gradeCard(easy, 3, t0 + 2 * DAY_MS).interval, 8);
-assert.equal(gradeCard(undefined, 1, t0).interval, 1);
-assert.equal(gradeCard(undefined, 1, t0).ease, 2.36);
-
 // 不修改传入对象
 const before = JSON.stringify(easy);
 gradeCard(easy, 0, t0 + 1000);
