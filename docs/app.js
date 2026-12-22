@@ -528,10 +528,10 @@ function newFileUrl(pathInRepo, content) {
   return `https://github.com/${encodeURIComponent(s.owner)}/${encodeURIComponent(s.repo)}/new/${branch}?filename=${encodeURIComponent(pathInRepo)}&value=${encodeURIComponent(content)}`;
 }
 
-function repoBlobUrl(file) {
+function repoFileUrl(file, action = 'blob') {
   const s = state.settings;
   const branch = s.branch.split('/').map(encodeURIComponent).join('/');
-  return `https://github.com/${encodeURIComponent(s.owner)}/${encodeURIComponent(s.repo)}/blob/${branch}/${file.split('/').map(encodeURIComponent).join('/')}`;
+  return `https://github.com/${encodeURIComponent(s.owner)}/${encodeURIComponent(s.repo)}/${action}/${branch}/${file.split('/').map(encodeURIComponent).join('/')}`;
 }
 
 function updateNewLinks() {
@@ -667,6 +667,7 @@ function renderCardList() {
     const historyCount = s && Array.isArray(s.history) ? s.history.length : 0;
     const stats = s ? `间隔 ${esc(formatInterval(s.interval))} · 已复习 ${historyCount} 次` : '还没学过';
     return `
+      <div class="card-row">
       <details class="card-item">
         <summary>
           <span class="summary-main">
@@ -679,14 +680,50 @@ function renderCardList() {
           <div class="md">${renderMD(card.answer)}</div>
           ${card.extra ? `<details class="extra"><summary>补充 / 追问</summary><div class="md">${renderMD(card.extra)}</div></details>` : ''}
           <div class="tag-row">${(card.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>
-          <button type="button" class="btn btn-ghost btn-sm delete-card" data-delete="${esc(card.id)}">删除卡片</button>
           <p class="hint">${card.source ? '来源：' + esc(card.source) + ' · ' : ''}${esc(card.id)}${card.created ? ' · 创建于 ' + esc(card.created) : ''}</p>
         </div>
-      </details>`;
+      </details>
+      <details class="card-actions">
+        <summary aria-label="卡片操作：${esc(card.question)}" title="卡片操作">⋯</summary>
+        <div class="card-actions-panel">
+          ${repoReady()
+            ? `<a href="${esc(repoFileUrl(card.file, 'edit'))}" target="_blank" rel="noopener noreferrer">编辑卡片 ↗</a>`
+            : '<button type="button" data-edit-setup>编辑卡片 ↗</button>'}
+          <button type="button" class="delete-card" data-delete="${esc(card.id)}">删除卡片</button>
+        </div>
+      </details>
+      </div>`;
   }).join('');
-  for (const button of $$('[data-delete]', list)) {
-    button.addEventListener('click', () => deleteCard(state.cards.find(c => c.id === button.dataset.delete), button));
-  }
+}
+
+function bindCardActions() {
+  document.addEventListener('click', event => {
+    const menu = event.target.closest('.card-actions');
+    for (const open of $$('.card-actions[open]')) {
+      if (open !== menu) open.open = false;
+    }
+    if (!menu) return;
+    if (event.target.closest('summary')) {
+      menu.classList.toggle('above', menu.getBoundingClientRect().bottom + 112 > window.innerHeight);
+      return;
+    }
+    const action = event.target.closest('button, a');
+    if (!action) return;
+    menu.open = false;
+    $('summary', menu).focus({ preventScroll: true });
+    if (action.hasAttribute('data-edit-setup')) toast('请先在设置中配置 GitHub 仓库');
+    if (action.dataset.delete) deleteCard(state.cards.find(c => c.id === action.dataset.delete), action);
+  });
+  document.addEventListener('keydown', event => {
+    const open = $('.card-actions[open]');
+    if (event.key !== 'Escape' || !open) return;
+    open.open = false;
+    $('summary', open).focus();
+  });
+  document.addEventListener('focusin', event => {
+    const open = $('.card-actions[open]');
+    if (open && !open.contains(event.target)) open.open = false;
+  });
 }
 
 // ---------------------------------------------------------------- feynman view
@@ -713,7 +750,7 @@ function renderFeynman() {
   }
 
   list.innerHTML = state.feynman.map((note) => {
-    const blob = repoReady() ? repoBlobUrl(note.file) : '';
+    const blob = repoReady() ? repoFileUrl(note.file) : '';
     return `
       <details class="feynman-item">
         <summary>
@@ -1079,6 +1116,7 @@ function onKeydown(event) {
 }
 
 function bindStaticEvents() {
+  bindCardActions();
   for (const btn of $$('.tab')) btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   $('#cardSearch').addEventListener('input', (event) => {
     state.ui.search = event.target.value;
